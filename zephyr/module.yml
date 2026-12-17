@@ -1,0 +1,4 @@
+name: keymap-editor-crkbd
+build:
+  cmake: nice_view_status
+  kconfig: nice_view_status/Kconfig

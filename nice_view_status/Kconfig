@@ -1,0 +1,12 @@
+config CRKBD_NICE_VIEW_STATUS
+    bool "nice!view central status screen with lock indicators instead of WPM"
+    depends on SHIELD_NICE_VIEW && ZMK_DISPLAY_STATUS_SCREEN_CUSTOM
+    depends on !ZMK_SPLIT || ZMK_SPLIT_ROLE_CENTRAL
+    depends on !NICE_VIEW_WIDGET_STATUS
+    select ZMK_HID_INDICATORS
+    select LV_FONT_MONTSERRAT_14
+    select LV_FONT_MONTSERRAT_16
+    select LV_FONT_MONTSERRAT_18
+    select LV_FONT_UNSCII_8
+    select LV_USE_IMAGE
+    select LV_USE_CANVAS
