@@ -1,5 +1,47 @@
-on: [push, pull_request, workflow_dispatch]
+on:
+  push:
+    branches:
+      - "**"
+    tags-ignore:
+      - "v*.*"
+  pull_request:
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      force-build:
+        type: boolean
+        default: false
 
 jobs:
+  find-firmware:
+    if: (github.event_name == 'push' || github.event_name == 'pull_request') && !inputs.force-build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      artifact-id: ${{ steps.find.outputs.result }}
+    steps:
+      - uses: actions/checkout@v6
+      - name: Find firmware already built for this commit
+        id: find
+        continue-on-error: true
+        timeout-minutes: 30
+        uses: actions/github-script@v8
+        with:
+          result-encoding: string
+          script: |
+            const findFirmware = require("./.github/scripts/find-firmware.cjs");
+            // Pull requests reuse the build of the PR head commit; context.sha is the temporary merge commit.
+            const pr = context.payload.pull_request;
+            const sha = pr ? pr.head.sha : context.sha;
+            const id = pr
+              ? await findFirmware.afterPendingBuilds({ github, context, core, sha })
+              : await findFirmware({ github, context, sha });
+            if (id) core.notice(`Firmware for ${sha} already exists (artifact ${id}); skipping build.`);
+            return id;
+
   build:
+    needs: find-firmware
+    if: always() && !cancelled() && needs.find-firmware.outputs.artifact-id == ''
     uses: zmkfirmware/zmk/.github/workflows/build-user-config.yml@main

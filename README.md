@@ -15,6 +15,11 @@ This repo provides my corne 6x3 keymap ([`config/corne.keymap`]), and a metadata
 file ([`config/corne.json`]) to describe the layout and other features of a corne
 keyboard in a way that the keymap editor can use.
 
+## Releases
+
+Pushing a `vX.Y` tag (e.g. `v1.2`) creates a GitHub release with the
+`firmware.zip` built from that commit.
+
 [keymap-editor]:https://nickcoutsos.github.io/keymap-editor/
 [keymap-layout-tools]:https://nickcoutsos.github.io/keymap-layout-tools/
 [`config/corne.keymap`]:config/corne.keymap
