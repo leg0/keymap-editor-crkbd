@@ -1,0 +1,90 @@
+name: Release firmware
+
+on:
+  push:
+    tags:
+      - "v*.*"
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: firmware-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  find-firmware:
+    if: github.event.deleted == false
+    runs-on: ubuntu-latest
+    outputs:
+      valid-tag: ${{ steps.find.outputs.valid-tag }}
+      artifact-id: ${{ steps.find.outputs.result }}
+    steps:
+      - uses: actions/checkout@v6
+      - name: Find firmware for the tagged commit
+        id: find
+        uses: actions/github-script@v8
+        with:
+          result-encoding: string
+          script: |
+            const validTag = /^v[0-9]+\.[0-9]+$/.test(context.ref.slice("refs/tags/".length));
+            core.setOutput("valid-tag", String(validTag));
+            if (!validTag) {
+              core.notice("Only vX.Y tags (numeric major and minor) create releases.");
+              return "";
+            }
+            const findFirmware = require("./.github/scripts/find-firmware.cjs");
+            return await findFirmware({ github, context });
+
+  build:
+    needs: find-firmware
+    if: needs.find-firmware.outputs.artifact-id == ''
+    uses: ./.github/workflows/build.yml
+    with:
+      force-build: true
+
+  release:
+    needs: [find-firmware, build]
+    if: >-
+      always() && !cancelled() &&
+      needs.find-firmware.result == 'success' &&
+      needs.find-firmware.outputs.valid-tag == 'true' &&
+      (needs.build.result == 'success' ||
+       (needs.build.result == 'skipped' && needs.find-firmware.outputs.artifact-id != ''))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: Select firmware archive
+        id: artifact
+        uses: actions/github-script@v8
+        env:
+          EXISTING_ARTIFACT_ID: ${{ needs.find-firmware.outputs.artifact-id }}
+        with:
+          result-encoding: string
+          script: |
+            if (process.env.EXISTING_ARTIFACT_ID) return process.env.EXISTING_ARTIFACT_ID;
+            const artifacts = await github.paginate(github.rest.actions.listWorkflowRunArtifacts, {
+              ...context.repo, run_id: context.runId, per_page: 100,
+            });
+            const firmware = artifacts.find(
+              artifact => artifact.name === "firmware" && !artifact.expired && artifact.size_in_bytes > 0,
+            );
+            if (!firmware) throw new Error("The build did not produce a usable firmware artifact.");
+            return String(firmware.id);
+      - name: Download original firmware.zip
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          ARTIFACT_ID: ${{ steps.artifact.outputs.result }}
+        run: |
+          gh api "repos/$GH_REPO/actions/artifacts/$ARTIFACT_ID/zip" > firmware.zip
+          unzip -tq firmware.zip
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: firmware.zip
+          fail_on_unmatched_files: true
+          generate_release_notes: true
